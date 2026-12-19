@@ -738,7 +738,8 @@ class Client:
         return await self._require_store().get_pn(lid_jid)
 
     async def get_chat(self, jid: str) -> Peer | None:
-        row = await self._require_store().get_peer(jid)
+        """Return the peer with the same message statistics as get_chats, or None if unknown."""
+        row = await self._require_store().get_chat(jid)
         return None if row is None else self._peer(row)
 
     async def set_contact_name(self, jid: str, name: str) -> None:

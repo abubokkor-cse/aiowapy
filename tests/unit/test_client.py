@@ -409,6 +409,36 @@ async def test_sent_message_is_stored(tmp_path: Path) -> None:
         await client.close()
 
 
+async def test_get_chat_includes_message_stats_for_one_peer(tmp_path: Path) -> None:
+    client, _server, _credentials = await connected_client(tmp_path)
+    try:
+        empty = "493333333333@s.whatsapp.net"
+        await client.save_contact(PEER, "Alice", phone="492222222222")
+        await client.set_contact_name(GROUP, "Family")
+        await client.save_contact(empty, "Bob")
+        await client.save_message(PEER, "M1", timestamp=20)
+        await client.save_message(PEER, "M2", timestamp=10)
+        await client.save_message(PEER, "M3")
+        await client.save_message(GROUP, "M1", timestamp=30)
+
+        listed = {chat.jid: chat for chat in await client.get_chats()}
+        peer = await client.get_chat(PEER)
+        assert peer is not None and peer == listed[PEER]
+        assert peer.name == "Alice" and peer.phone == "492222222222"
+        assert peer.total_messages == 3 and peer.last_message_at == 20
+
+        group = await client.get_chat(GROUP)
+        assert group is not None and group == listed[GROUP]
+        assert group.total_messages == 1 and group.last_message_at == 30
+
+        contact = await client.get_chat(empty)
+        assert contact is not None and contact == listed[empty]
+        assert contact.total_messages == 0 and contact.last_message_at is None
+        assert await client.get_chat("unknown@s.whatsapp.net") is None
+    finally:
+        await client.close()
+
+
 async def test_contact_names_and_user_listing(tmp_path: Path) -> None:
     client, server, credentials = await connected_client(tmp_path)
     received: asyncio.Queue[MessageEvent] = asyncio.Queue()
