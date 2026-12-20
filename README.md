@@ -92,7 +92,7 @@ await client.send_text(jid, "with a reply", quote=message_id)
 await client.send_image(jid, picture_bytes, caption="look")
 await client.send_document(jid, pdf_bytes, file_name="report.pdf", mime_type="application/pdf")
 await client.send_audio(jid, voice_bytes, voice_note=True)
-await client.send_reaction(jid, message_id, "\U0001f44d")
+await client.send_reaction(jid, message_id, "👍")
 await client.edit_message(jid, message_id, "fixed text")
 await client.revoke_message(jid, message_id)
 await client.send_text("120363000000000001@g.us", "hello group")  # groups just work

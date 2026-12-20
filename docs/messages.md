@@ -37,7 +37,7 @@ without the quoted body.
 ## Reactions
 
 ```python
-await client.send_reaction(chat, message_id, "\U0001f44d")
+await client.send_reaction(chat, message_id, "👍")
 await client.send_reaction(chat, message_id, "")      # retract
 ```
 
