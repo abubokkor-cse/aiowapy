@@ -27,11 +27,11 @@ async def on_receipt(event: ReceiptEvent) -> None:
 
 | Event | When |
 |---|---|
-| `MessageEvent` | decrypted text/attachment, live or from history sync |
+| `MessageEvent` | live incoming text/attachment (not emitted for history sync chunks) |
 | `ReactionEvent` | emoji reaction, `text` empty when retracted |
 | `EditEvent` | someone edited a message |
 | `RevokeEvent` | someone deleted a message for everyone |
-| `HistorySyncEvent` | a history chunk was stored |
+| `HistorySyncEvent` | a history sync chunk was downloaded and stored in SQLite |
 | `ReceiptEvent` | delivery/read confirmation |
 | `PresenceEvent` | user came online/offline, last seen |
 | `ChatStateEvent` | typing/recording indicator |
@@ -145,3 +145,28 @@ client.router.remove(MessageEvent, temporary)
 `remove` returns `True` when a handler was removed and `False` when that
 function was not registered for the event type. Removing a handler does not
 affect other handlers registered for the same event.
+
+## History sync vs. live messages
+
+Archived messages imported during history sync do **not** dispatch `MessageEvent`.
+Instead, `Client._store_history` writes the chunk's chats and messages into the SQLite
+session file and emits one `HistorySyncEvent` per chunk. Its `chats` and `messages`
+fields are summary counters for that chunk (alongside `sync_type`, `chunk_order`, and
+`has_more`), not individual message objects.
+
+To inspect newly imported messages for a chat, handle `HistorySyncEvent` and read from
+the local session store rather than treating imported rows like live traffic to auto-reply to:
+
+```python
+TARGET_CHAT = "49123456789@s.whatsapp.net"
+
+@client.router.on(HistorySyncEvent)
+async def on_history(event: HistorySyncEvent) -> None:
+    print(f"chunk {event.chunk_order}: {event.chats} chats, {event.messages} messages")
+    recent = await client.get_chat_history(TARGET_CHAT, limit=20)
+    for message in recent:
+        print(message.timestamp, message.message_id, message.text)
+```
+
+Do not send automated replies for imported history messages. See
+[Storage and history](storage.md#history-sync) for the session schema and chunk table details.
