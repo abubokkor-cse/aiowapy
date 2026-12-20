@@ -157,6 +157,11 @@ def _parse_upload_response(body: bytes) -> tuple[str, str]:
         raise MediaTransferError("upload response is not an object")
     url = data.get("url")
     direct_path = data.get("direct_path")
-    if not isinstance(url, str) or not isinstance(direct_path, str):
+    if (
+        not isinstance(url, str)
+        or not url.strip()
+        or not isinstance(direct_path, str)
+        or not direct_path.strip()
+    ):
         raise MediaTransferError("upload response has no url or direct_path")
     return url, direct_path
