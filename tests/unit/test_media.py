@@ -220,6 +220,42 @@ async def test_upload_encrypts_and_returns_location() -> None:
     assert len(querier.queries) == 1
 
 
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"url": "", "direct_path": "/v/t62/blob"},
+        {"url": "https://mmg.example/blob", "direct_path": ""},
+        {"url": "", "direct_path": ""},
+        {"url": " \t", "direct_path": "/v/t62/blob"},
+        {"url": "https://mmg.example/blob", "direct_path": "\n "},
+        {"direct_path": "/v/t62/blob"},
+        {"url": "https://mmg.example/blob"},
+        {"url": 42, "direct_path": "/v/t62/blob"},
+        {"url": "https://mmg.example/blob", "direct_path": None},
+    ],
+)
+async def test_upload_rejects_missing_or_blank_locations(response: dict[str, object]) -> None:
+    transport = FakeTransport()
+    transport.upload_response = json.dumps(response).encode()
+    storage = MediaStorage(FakeQuerier(), transport, id_factory=lambda: "id")
+
+    with pytest.raises(MediaTransferError, match="^upload response has no url or direct_path$"):
+        await storage.upload(b"payload", MEDIA_IMAGE)
+
+
+async def test_upload_preserves_nonblank_locations() -> None:
+    transport = FakeTransport()
+    url = " https://mmg.example/blob "
+    direct_path = "/v/t62/blob\t"
+    transport.upload_response = json.dumps({"url": url, "direct_path": direct_path}).encode()
+    storage = MediaStorage(FakeQuerier(), transport, id_factory=lambda: "id")
+
+    info = await storage.upload(b"payload", MEDIA_IMAGE)
+
+    assert info.url == url
+    assert info.direct_path == direct_path
+
+
 async def test_upload_reuses_the_media_connection() -> None:
     transport = FakeTransport()
     querier = FakeQuerier()
