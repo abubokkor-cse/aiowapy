@@ -25,6 +25,11 @@ _PRAGMAS = (
     "PRAGMA foreign_keys=ON",
 )
 
+_CHAT_SELECT = (
+    "SELECT p.*, MAX(m.timestamp) AS last_message_at, COUNT(m.message_id) AS total "
+    "FROM peers p LEFT JOIN messages m ON m.chat_jid = p.jid "
+)
+
 
 def migration_files() -> list[tuple[int, Path]]:
     """Numbered migrations in application order."""
@@ -482,13 +487,20 @@ class SessionStore:
             await cursor.close()
         return [dict(row) for row in rows]
 
+    async def get_chat(self, jid: str) -> dict[str, Any] | None:
+        """One known peer with message statistics, including contacts with no messages."""
+        async with self._tx(write=False) as conn:
+            cursor = await conn.execute(_CHAT_SELECT + "WHERE p.jid = ? GROUP BY p.jid", (jid,))
+            row = await cursor.fetchone()
+            await cursor.close()
+        return None if row is None else dict(row)
+
     async def list_chats(self, *, limit: int = 100) -> list[dict[str, Any]]:
-        """Peers that have messages, newest conversation first."""
+        """Peers with message statistics, newest conversation first."""
         async with self._tx(write=False) as conn:
             cursor = await conn.execute(
-                "SELECT p.*, MAX(m.timestamp) AS last_message_at, COUNT(m.message_id) AS total "
-                "FROM peers p LEFT JOIN messages m ON m.chat_jid = p.jid "
-                "GROUP BY p.jid ORDER BY last_message_at DESC NULLS LAST, p.jid LIMIT ?",
+                _CHAT_SELECT
+                + "GROUP BY p.jid ORDER BY last_message_at DESC NULLS LAST, p.jid LIMIT ?",
                 (limit,),
             )
             rows = await cursor.fetchall()
