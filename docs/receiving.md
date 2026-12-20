@@ -129,9 +129,8 @@ broken handler never silences the rest.
 
 ## Removing a temporary handler
 
-Register a named handler with `router.on(...)` called directly, keep the
-function object, and pass the same object to `router.remove(...)` when it is
-no longer needed:
+Keep a reference to the handler you register. When you no longer need it,
+pass just that handler to `router.remove()`.
 
 ```python
 async def temporary(event: MessageEvent) -> None:
@@ -139,12 +138,16 @@ async def temporary(event: MessageEvent) -> None:
 
 client.router.on(MessageEvent)(temporary)
 # ... later, e.g. after the expected reply arrived ...
-client.router.remove(MessageEvent, temporary)
+client.router.remove(temporary)
 ```
 
-`remove` returns `True` when a handler was removed and `False` when that
-function was not registered for the event type. Removing a handler does not
-affect other handlers registered for the same event.
+`remove` returns `None`. If the only registrations on a router are two copies
+of `temporary`, a single call removes both. A second call returns `None` and
+removes nothing.
+
+The router checks registrations across all event types and filters. It keeps
+an entry if `registered_handler != handler` is true. A dispatch already in
+progress uses the list of handlers it started with.
 
 ## History sync vs. live messages
 
