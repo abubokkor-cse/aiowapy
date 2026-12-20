@@ -99,18 +99,26 @@ class HistorySyncService:
                 key = f"{message.chat_jid}|{message.message_id}"
                 if key in self._seen:
                     continue
+                # Reserve the key before awaiting so overlapping calls cannot write it twice.
+                # Release it on failure so a later pass retries the write.
                 self._seen.add(key)
-                await self._store.save_message(
-                    message.chat_jid,
-                    message.message_id,
-                    sender_jid=message.sender_jid,
-                    timestamp=message.timestamp,
-                    text=message.text,
-                    media_json=(
-                        _json(media_to_dict(message.media)) if message.media is not None else None
-                    ),
-                    outgoing=message.outgoing,
-                )
+                try:
+                    await self._store.save_message(
+                        message.chat_jid,
+                        message.message_id,
+                        sender_jid=message.sender_jid,
+                        timestamp=message.timestamp,
+                        text=message.text,
+                        media_json=(
+                            _json(media_to_dict(message.media))
+                            if message.media is not None
+                            else None
+                        ),
+                        outgoing=message.outgoing,
+                    )
+                except BaseException:
+                    self._seen.discard(key)
+                    raise
 
 
 def _kind(jid: str) -> str:
