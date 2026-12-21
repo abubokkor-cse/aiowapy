@@ -108,6 +108,81 @@ def test_direction_shortcuts() -> None:
     assert (F.outgoing & F.text)(incoming_text) is False
 
 
+def test_chat_type_shortcuts() -> None:
+    group_from_private_sender = MessageEvent(
+        chat_jid="123456@g.us",
+        sender_jid="15551234567@s.whatsapp.net",
+        message_id="M1",
+        text="hello group",
+    )
+    private_pn = MessageEvent(
+        chat_jid="15551234567@s.whatsapp.net",
+        sender_jid="15551234567@s.whatsapp.net",
+        message_id="M2",
+        text="hello dm",
+    )
+    private_lid = MessageEvent(
+        chat_jid="99887766@lid",
+        sender_jid="99887766@lid",
+        message_id="M3",
+        text="hello lid",
+    )
+    group_no_text = MessageEvent(
+        chat_jid="123456@g.us",
+        sender_jid="15551234567@s.whatsapp.net",
+        message_id="M4",
+        text=None,
+    )
+    broadcast = MessageEvent(
+        chat_jid="status@broadcast",
+        sender_jid="15551234567@s.whatsapp.net",
+        message_id="M5",
+        text="status update",
+    )
+    unknown_domain = MessageEvent(
+        chat_jid="12345@newsletter",
+        sender_jid="12345@newsletter",
+        message_id="M6",
+        text="channel post",
+    )
+    receipt = ReceiptEvent(
+        chat_jid="123456@g.us",
+        sender_jid="15551234567@s.whatsapp.net",
+        message_ids=("M1",),
+        receipt_type="delivered",
+    )
+    private_receipt = ReceiptEvent(
+        chat_jid="15551234567@s.whatsapp.net",
+        sender_jid="15551234567@s.whatsapp.net",
+        message_ids=("M2",),
+        receipt_type="delivered",
+    )
+
+    # Group matches @g.us on chat_jid even when sender_jid is a private JID.
+    assert F.group(group_from_private_sender) is True
+    assert F.private(group_from_private_sender) is False
+
+    # Private matches both @s.whatsapp.net and @lid on chat_jid.
+    assert F.private(private_pn) is True
+    assert F.group(private_pn) is False
+    assert F.private(private_lid) is True
+    assert F.group(private_lid) is False
+
+    # Broadcasts, unknown domains, and non-message events match neither.
+    for event in (broadcast, unknown_domain, receipt, private_receipt):
+        assert F.group(event) is False
+        assert F.private(event) is False
+
+    # Composes cleanly with F.text.
+    assert (F.group & F.text)(group_from_private_sender) is True
+    assert (F.group & F.text)(group_no_text) is False
+    assert (F.group & F.text)(private_pn) is False
+    assert (F.private & F.text)(private_pn) is True
+    assert (F.private & F.text)(private_lid) is True
+    assert (F.private & F.text)(group_from_private_sender) is False
+    assert (F.private & F.text)(broadcast) is False
+
+
 async def test_filters_combine() -> None:
     router = Router()
     seen: list[str] = []
