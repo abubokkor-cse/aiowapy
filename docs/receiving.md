@@ -51,7 +51,7 @@ async def start(event: MessageEvent) -> None: ...
 @client.router.message(F.text.contains("invoice") & F.chat("1203630@g.us"))
 async def invoice(event: MessageEvent) -> None: ...
 
-@client.router.message(~F.from_me() & F.media("image"))
+@client.router.message(F.incoming & F.media("image"))
 async def photo(event: MessageEvent) -> None: ...
 
 @client.router.message(F.custom(lambda e: len(e.text or "") > 500))
@@ -59,7 +59,8 @@ async def long_text(event: MessageEvent) -> None: ...
 ```
 
 Available: `F.text` (`.contains`, `.startswith`, `.endswith`, `.equals`), `F.chat`,
-`F.sender`, `F.message_id`, `F.from_me`, `F.media(type)`, `F.custom(predicate)`.
+`F.sender`, `F.message_id`, `F.from_me`, `F.incoming`, `F.outgoing`,
+`F.media(type)`, `F.custom(predicate)`.
 
 ## Offline routing
 
