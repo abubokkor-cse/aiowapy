@@ -1200,3 +1200,57 @@ async def test_download_stored_rejects_text_only_message(
             await client.download_stored(stored)
     finally:
         await client.close()
+
+
+def test_session_path_resolution_and_workdir(tmp_path: Path) -> None:
+    # Bare name and explicit .session resolve identically without double-appending.
+    c1 = Client("bot", workdir=tmp_path)
+    c2 = Client("bot.session", workdir=tmp_path)
+    assert c1._path == tmp_path / "bot.session"
+    assert c2._path == tmp_path / "bot.session"
+
+    # Nested relative path creates missing parent directories under workdir.
+    nested = Client("accounts/prod/bot", workdir=tmp_path)
+    assert nested._path == tmp_path / "accounts" / "prod" / "bot.session"
+    assert nested._path.parent.is_dir()
+
+    # Absolute paths ignore workdir.
+    other = tmp_path / "abs" / "main"
+    c_abs = Client(other, workdir=tmp_path / "ignored")
+    assert c_abs._path == tmp_path / "abs" / "main.session"
+    assert not (tmp_path / "ignored").exists()
+
+    # Existing .session file is reused cleanly.
+    existing = tmp_path / "reuse.session"
+    existing.write_bytes(b"sqlite")
+    c_reuse = Client(tmp_path / "reuse")
+    assert c_reuse._path == existing
+    assert existing.read_bytes() == b"sqlite"
+
+
+@pytest.mark.parametrize(
+    "bad_name",
+    ["", "   ", ".", "..", "dir/", ".session", "bot.txt", "bot.db", "sub/bot.sqlite"],
+)
+def test_session_path_validation_leaves_filesystem_unchanged(tmp_path: Path, bad_name: str) -> None:
+    target_dir = tmp_path / "sessions"
+    with pytest.raises(ValueError):
+        Client(bad_name, workdir=target_dir)
+    assert not target_dir.exists()
+
+
+def test_session_path_rejects_existing_extensionless_file(tmp_path: Path) -> None:
+    legacy = tmp_path / "legacy"
+    legacy.write_bytes(b"old-data")
+    with pytest.raises(ValueError, match="-wal"):
+        Client(legacy)
+    assert legacy.exists()
+    assert not (tmp_path / "legacy.session").exists()
+
+    # When both names exist, refuse to guess or overwrite either file.
+    modern = tmp_path / "legacy.session"
+    modern.write_bytes(b"new-data")
+    with pytest.raises(ValueError, match="both"):
+        Client(legacy)
+    assert legacy.read_bytes() == b"old-data"
+    assert modern.read_bytes() == b"new-data"
