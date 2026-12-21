@@ -44,6 +44,17 @@ def migration_files() -> list[tuple[int, Path]]:
     return result
 
 
+async def _is_revoked(conn: aiosqlite.Connection, chat_jid: str, message_id: str) -> bool:
+    """Whether a revocation marker exists; callers must hold the store lock (via `_tx`)."""
+    cursor = await conn.execute(
+        "SELECT 1 FROM deleted_messages WHERE chat_jid = ? AND message_id = ?",
+        (chat_jid, message_id),
+    )
+    row = await cursor.fetchone()
+    await cursor.close()
+    return row is not None
+
+
 def ensure_private_file(path: Path) -> None:
     """Create the file with 0600 permissions or tighten an existing file."""
     if path.exists():
@@ -436,6 +447,11 @@ class SessionStore:
         outgoing: bool = False,
     ) -> None:
         async with self._tx(write=True) as conn:
+            # Checked inside the locked transaction: a revoked message keeps no content,
+            # even when a late replay or edit carries it again.
+            if await _is_revoked(conn, chat_jid, message_id):
+                text = None
+                media_json = None
             await conn.execute(
                 "INSERT INTO messages "
                 "(chat_jid, message_id, sender_jid, timestamp, text, media_json, outgoing) "
@@ -509,6 +525,8 @@ class SessionStore:
 
     async def update_message_text(self, chat_jid: str, message_id: str, text: str) -> None:
         async with self._tx(write=True) as conn:
+            if await _is_revoked(conn, chat_jid, message_id):
+                return
             await conn.execute(
                 "UPDATE messages SET text = ? WHERE chat_jid = ? AND message_id = ?",
                 (text, chat_jid, message_id),

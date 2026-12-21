@@ -231,3 +231,66 @@ async def test_replacing_lid_mapping_preserves_other_mappings(store: SessionStor
     assert await store.get_pn("22222@lid") == CHAT
     assert await store.get_pn("33333@lid") == other
     assert await store.list_lid_mappings() == {CHAT: "22222@lid", other: "33333@lid"}
+
+
+async def test_revoked_message_stays_cleared_when_saved_again(store: SessionStore) -> None:
+    await store.save_message(CHAT, "M1", timestamp=1, text="secret")
+    await store.mark_message_deleted(CHAT, "M1")
+    await store.save_message(CHAT, "M1", timestamp=1, text="secret")
+    await store.update_message_text(CHAT, "M1", "edited secret")
+    row = await store.get_message(CHAT, "M1")
+    assert row is not None
+    assert row["text"] is None, f"revoked text came back: {row['text']!r}"
+
+
+async def test_revocation_before_first_save_clears_content(store: SessionStore) -> None:
+    await store.mark_message_deleted(CHAT, "M1")
+    await store.save_message(CHAT, "M1", timestamp=1, text="secret", media_json='{"url": "x"}')
+    row = await store.get_message(CHAT, "M1")
+    assert row is not None
+    assert row["text"] is None
+    assert row["media_json"] is None
+
+
+async def test_late_edit_after_revocation_is_ignored(store: SessionStore) -> None:
+    await store.save_message(CHAT, "M1", timestamp=1, text="secret")
+    await store.mark_message_deleted(CHAT, "M1")
+    await store.update_message_text(CHAT, "M1", "edited secret")
+    row = await store.get_message(CHAT, "M1")
+    assert row is not None
+    assert row["text"] is None
+
+
+async def test_revocation_persists_across_reopening(tmp_path: Path) -> None:
+    path = tmp_path / "bot.session"
+    first = SessionStore(path)
+    await first.open()
+    try:
+        await first.save_message(CHAT, "M1", timestamp=1, text="secret")
+        await first.mark_message_deleted(CHAT, "M1")
+    finally:
+        await first.close()
+
+    reopened = SessionStore(path)
+    await reopened.open()
+    try:
+        await reopened.save_message(CHAT, "M1", timestamp=1, text="secret")
+        await reopened.update_message_text(CHAT, "M1", "edited secret")
+        row = await reopened.get_message(CHAT, "M1")
+        assert row is not None
+        assert row["text"] is None
+        assert await reopened.is_message_deleted(CHAT, "M1")
+    finally:
+        await reopened.close()
+
+
+async def test_revocation_does_not_affect_other_chat_with_same_id(store: SessionStore) -> None:
+    await store.save_message(CHAT, "SHARED", timestamp=1, text="secret")
+    await store.save_message(GROUP, "SHARED", timestamp=2, text="group text")
+    await store.mark_message_deleted(CHAT, "SHARED")
+    await store.save_message(GROUP, "SHARED", timestamp=2, text="group text")
+    await store.update_message_text(GROUP, "SHARED", "group edited")
+    group_row = await store.get_message(GROUP, "SHARED")
+    assert group_row is not None
+    assert group_row["text"] == "group edited"
+    assert not await store.is_message_deleted(GROUP, "SHARED")
