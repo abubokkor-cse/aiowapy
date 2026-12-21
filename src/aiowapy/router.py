@@ -104,17 +104,38 @@ class _MediaFilter(Filter):
         return self._media_type is None or media.media_type == self._media_type
 
 
+class _ChatDomainFilter(Filter):
+    """Matches MessageEvent.chat_jid against allowed WhatsApp JID domains."""
+
+    def __init__(self, *domains: str) -> None:
+        self._domains = domains
+
+    def __call__(self, event: AnyEvent) -> bool:
+        if not isinstance(event, MessageEvent):
+            return False
+        chat_jid = event.chat_jid
+        return isinstance(chat_jid, str) and any(chat_jid.endswith(d) for d in self._domains)
+
+
 class F:
     """Ready-made filters, in the style of a bot framework's `F` namespace.
 
     Direction shortcuts need no parentheses, e.g. `F.incoming & F.text`
     matches a text message that did not come from this account, while
     `F.outgoing` matches one that did.
+
+    Chat-type shortcuts (`F.group`, `F.private`) inspect `MessageEvent.chat_jid`,
+    never `sender_jid`, so a message sent by a private user inside a group matches
+    only `F.group`. `F.private` matches `@s.whatsapp.net` and `@lid` chats directly
+    rather than negating `F.group`, so unknown domains, broadcasts/status updates,
+    and non-message events match neither.
     """
 
     text = TextFilter()
     incoming = _Field("from_me", False)
     outgoing = _Field("from_me", True)
+    group = _ChatDomainFilter("@g.us")
+    private = _ChatDomainFilter("@s.whatsapp.net", "@lid")
 
     @staticmethod
     def chat(jid: str) -> Filter:
