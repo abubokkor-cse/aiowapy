@@ -105,9 +105,16 @@ class _MediaFilter(Filter):
 
 
 class F:
-    """Ready-made filters, in the style of a bot framework's `F` namespace."""
+    """Ready-made filters, in the style of a bot framework's `F` namespace.
+
+    Direction shortcuts need no parentheses, e.g. `F.incoming & F.text`
+    matches a text message that did not come from this account, while
+    `F.outgoing` matches one that did.
+    """
 
     text = TextFilter()
+    incoming = _Field("from_me", False)
+    outgoing = _Field("from_me", True)
 
     @staticmethod
     def chat(jid: str) -> Filter:

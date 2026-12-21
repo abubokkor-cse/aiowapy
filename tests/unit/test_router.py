@@ -81,6 +81,33 @@ async def test_text_filter_equals_and_endswith() -> None:
     assert matched == [("equals", "ping"), ("endswith", "report.pdf")]
 
 
+def test_direction_shortcuts() -> None:
+    incoming = MessageEvent(chat_jid="1@s", sender_jid="1@s", message_id="M1", from_me=False)
+    outgoing = MessageEvent(chat_jid="1@s", sender_jid="1@s", message_id="M2", from_me=True)
+    receipt = ReceiptEvent(
+        chat_jid="1@s", sender_jid="1@s", message_ids=("M1",), receipt_type="delivered"
+    )
+
+    assert F.incoming(incoming) is True
+    assert F.incoming(outgoing) is False
+    assert F.outgoing(outgoing) is True
+    assert F.outgoing(incoming) is False
+    # An event without from_me matches neither direction.
+    assert F.incoming(receipt) is False
+    assert F.outgoing(receipt) is False
+
+    incoming_text = MessageEvent(
+        chat_jid="1@s", sender_jid="1@s", message_id="M3", text="hi", from_me=False
+    )
+    outgoing_text = MessageEvent(
+        chat_jid="1@s", sender_jid="1@s", message_id="M4", text="hi", from_me=True
+    )
+    assert (F.incoming & F.text)(incoming_text) is True
+    assert (F.incoming & F.text)(outgoing_text) is False
+    assert (F.outgoing & F.text)(outgoing_text) is True
+    assert (F.outgoing & F.text)(incoming_text) is False
+
+
 async def test_filters_combine() -> None:
     router = Router()
     seen: list[str] = []
