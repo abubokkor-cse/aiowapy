@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -250,6 +251,40 @@ async def test_revocation_before_first_save_clears_content(store: SessionStore) 
     assert row is not None
     assert row["text"] is None
     assert row["media_json"] is None
+
+
+async def test_replay_clears_stale_content_of_revoked_row(tmp_path: Path) -> None:
+    path = tmp_path / "bot.session"
+    store = SessionStore(path)
+    await store.open()
+    try:
+        # A row written before the revocation marker existed: content plus the marker.
+        await store.save_message(CHAT, "M1", timestamp=1, text="secret", media_json='{"url": "x"}')
+        raw = sqlite3.connect(path)
+        try:
+            raw.execute(
+                "INSERT INTO deleted_messages (chat_jid, message_id) VALUES (?, ?)",
+                (CHAT, "M1"),
+            )
+            raw.commit()
+        finally:
+            raw.close()
+        await store.save_message(CHAT, "M1", timestamp=1, text=None, media_json=None)
+        row = await store.get_message(CHAT, "M1")
+        assert row is not None
+        assert row["text"] is None
+        assert row["media_json"] is None
+    finally:
+        await store.close()
+
+
+async def test_partial_save_keeps_existing_text_and_media(store: SessionStore) -> None:
+    await store.save_message(CHAT, "M1", timestamp=1, text="hello", media_json='{"url": "x"}')
+    await store.save_message(CHAT, "M1", sender_jid=CHAT)
+    row = await store.get_message(CHAT, "M1")
+    assert row is not None
+    assert row["text"] == "hello"
+    assert row["media_json"] == '{"url": "x"}'
 
 
 async def test_late_edit_after_revocation_is_ignored(store: SessionStore) -> None:
