@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import gzip
 
 import pytest
@@ -170,6 +171,80 @@ async def test_service_skips_duplicate_chunks(tmp_path) -> None:
         notification = parse_notification(bytes_field(11, history_blob()))
         await service.handle(notification)
         await service.handle(notification)
+        assert len(await store.get_messages(CHAT)) == 2
+    finally:
+        await store.close()
+
+
+class FlakyStore:
+    """Delegates to a real store but fails the first write of ``fail_ids`` once."""
+
+    def __init__(self, inner: SessionStore, fail_ids: set[str]) -> None:
+        self._inner = inner
+        self._fail_ids = set(fail_ids)
+        self.attempts: list[str] = []
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._inner, name)
+
+    async def save_message(self, chat_jid: str, message_id: str, **kwargs: object) -> None:
+        self.attempts.append(message_id)
+        if message_id in self._fail_ids:
+            self._fail_ids.discard(message_id)
+            raise OSError("disk full")
+        await self._inner.save_message(chat_jid, message_id, **kwargs)  # type: ignore[arg-type]
+
+
+async def test_failed_write_is_retried_once(tmp_path) -> None:
+    store = SessionStore(tmp_path / "bot.session")
+    await store.open()
+    try:
+
+        class NoMedia:
+            async def download(self, info: object) -> bytes:  # pragma: no cover
+                raise AssertionError
+
+        flaky = FlakyStore(store, {"H2"})
+        service = HistorySyncService(NoMedia(), flaky)  # type: ignore[arg-type]
+        notification = parse_notification(bytes_field(11, history_blob()))
+
+        with pytest.raises(OSError):
+            await service.handle(notification)
+        await service.handle(notification)
+
+        ids = sorted(row["message_id"] for row in await store.get_messages(CHAT))
+        assert ids == ["H1", "H2"]
+
+        attempts = list(flaky.attempts)
+        await service.handle(notification)
+        assert flaky.attempts == attempts
+        assert len(await store.get_messages(CHAT)) == 2
+    finally:
+        await store.close()
+
+
+class SlowStore(FlakyStore):
+    async def save_message(self, chat_jid: str, message_id: str, **kwargs: object) -> None:
+        await asyncio.sleep(0)
+        await super().save_message(chat_jid, message_id, **kwargs)
+
+
+async def test_overlapping_handles_write_each_message_once(tmp_path) -> None:
+    store = SessionStore(tmp_path / "bot.session")
+    await store.open()
+    try:
+
+        class NoMedia:
+            async def download(self, info: object) -> bytes:  # pragma: no cover
+                raise AssertionError
+
+        slow = SlowStore(store, set())
+        service = HistorySyncService(NoMedia(), slow)  # type: ignore[arg-type]
+        notification = parse_notification(bytes_field(11, history_blob()))
+
+        await asyncio.gather(service.handle(notification), service.handle(notification))
+
+        assert sorted(slow.attempts) == ["G1", "H1", "H2"]
         assert len(await store.get_messages(CHAT)) == 2
     finally:
         await store.close()
