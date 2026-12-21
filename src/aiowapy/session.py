@@ -22,7 +22,7 @@ from typing import Protocol
 from aiowapy.creds import DeviceCredentials, generate_credentials
 from aiowapy.crypto.primitives import KeyPair, generate_keypair
 from aiowapy.errors import WapyError
-from aiowapy.pairing import PairingQr, PairingQrSource
+from aiowapy.pairing import PairingPlatform, PairingPlatformLike, PairingQr, PairingQrSource
 from aiowapy.protocol.client_payload import (
     DEFAULT_APP_VERSION,
     build_login_payload,
@@ -180,7 +180,7 @@ class ClientSession:
         qr_callback: Callable[[PairingQr], Awaitable[None] | None] | None = None,
         node_observer: Callable[[Node], None] | None = None,
         sent_observer: Callable[[Node], None] | None = None,
-        platform: str = "chrome",
+        platform: PairingPlatformLike = PairingPlatform.CHROME,
         version: tuple[int, int, int] = DEFAULT_VERSION,
         max_attempts: int = 4,
         store: SessionStore | None = None,

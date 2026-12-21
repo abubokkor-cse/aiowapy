@@ -15,6 +15,7 @@ from aiowapy.events import (
     ReceiptEvent,
     RevokeEvent,
 )
+from aiowapy.pairing import PairingPlatform, PairingPlatformLike
 from aiowapy.router import F, Router
 from aiowapy.session import ClientSession, SessionError, SessionState
 
@@ -32,6 +33,8 @@ __all__ = [
     "HistorySyncEvent",
     "MessageEvent",
     "NotificationEvent",
+    "PairingPlatform",
+    "PairingPlatformLike",
     "PresenceEvent",
     "ReactionEvent",
     "ReceiptEvent",

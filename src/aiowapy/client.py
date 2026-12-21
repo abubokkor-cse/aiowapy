@@ -53,6 +53,7 @@ from aiowapy.models import (
     media_from_dict,
     media_to_dict,
 )
+from aiowapy.pairing import PairingPlatform, PairingPlatformLike
 from aiowapy.protocol.groups import GroupInfo, GroupParticipant
 from aiowapy.protocol.media import (
     MEDIA_AUDIO,
@@ -152,7 +153,7 @@ class Client:
         transport_factory: Callable[[], Transport] | None = None,
         qr_callback: Callable[[object], Awaitable[None] | None] | None = None,
         push_name: str = DEFAULT_PUSH_NAME,
-        platform: str = "chrome",
+        platform: PairingPlatformLike = PairingPlatform.CHROME,
         version: tuple[int, int, int] = DEFAULT_VERSION,
         ack_timeout: float = DEFAULT_ACK_TIMEOUT,
         auto_receipts: bool = True,
