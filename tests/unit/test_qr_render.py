@@ -13,7 +13,7 @@ from aiowapy.pairing import (
     build_pairing_payload,
     pairing_qr,
 )
-from aiowapy.qr.encoder import encode
+from aiowapy.qr.encoder import QrCode, encode
 from aiowapy.qr.render import render_ascii, render_png
 
 NOISE_KEY = bytes(range(1, 33))
@@ -135,3 +135,39 @@ def test_zero_border_keeps_every_module() -> None:
     data = render_png(qr, scale=1, border=0)
     assert int.from_bytes(data[16:20], "big") == qr.size
     assert int.from_bytes(data[20:24], "big") == qr.size
+
+
+def _png_rows(data: bytes) -> tuple[int, list[bytes]]:
+    """Width and unfiltered grayscale rows of a filter-none, 8-bit PNG."""
+    width = int.from_bytes(data[16:20], "big")
+    position, idat = 8, bytearray()
+    while position < len(data):
+        length = int.from_bytes(data[position : position + 4], "big")
+        tag = data[position + 4 : position + 8]
+        if tag == b"IDAT":
+            idat.extend(data[position + 8 : position + 8 + length])
+        position += 12 + length
+    raw = zlib.decompress(bytes(idat))
+    stride = width + 1
+    assert all(raw[row * stride] == 0 for row in range(width))
+    return width, [raw[row * stride + 1 : (row + 1) * stride] for row in range(width)]
+
+
+def test_png_pixels_match_an_asymmetric_matrix_and_its_quiet_zone() -> None:
+    modules = (
+        (True, False, True),
+        (False, True, False),
+        (True, True, False),
+    )
+    qr = QrCode(version=1, level="M", mask=0, size=3, modules=modules)
+    scale, border = 3, 2
+
+    width, rows = _png_rows(render_png(qr, scale=scale, border=border))
+
+    assert width == (qr.size + 2 * border) * scale
+    for y, row in enumerate(rows):
+        for x, pixel in enumerate(row):
+            module_x, module_y = x // scale - border, y // scale - border
+            inside = 0 <= module_x < qr.size and 0 <= module_y < qr.size
+            dark = inside and modules[module_y][module_x]
+            assert pixel == (0 if dark else 255), f"pixel ({x}, {y})"
