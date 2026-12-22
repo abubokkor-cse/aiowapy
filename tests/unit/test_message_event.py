@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, asdict, fields
 from pathlib import Path
 from typing import Any
 
@@ -105,9 +105,16 @@ def test_events_package_preserves_imports_and_dataclass_properties() -> None:
         )
 
 
-def test_client_binding_excluded_from_repr_equality_and_hash() -> None:
-    c1 = RecordingClient()
-    c2 = RecordingClient()
+def test_client_binding_excluded_from_repr_equality_hash_and_asdict() -> None:
+    class UncopyableClient(RecordingClient):
+        def __deepcopy__(self, memo: dict[int, Any]) -> Any:
+            raise TypeError("cannot deepcopy live client")
+
+        def __reduce__(self) -> Any:
+            raise TypeError("cannot pickle live client")
+
+    c1 = UncopyableClient()
+    c2 = UncopyableClient()
 
     unbound = MessageEvent(USER_JID, USER_JID, "m1", "ping")
     bound_a = MessageEvent(USER_JID, USER_JID, "m1", "ping", _client=c1)
@@ -116,8 +123,31 @@ def test_client_binding_excluded_from_repr_equality_and_hash() -> None:
     assert unbound == bound_a == bound_b
     assert hash(unbound) == hash(bound_a) == hash(bound_b)
     assert "_client" not in repr(bound_a)
-    assert "RecordingClient" not in repr(bound_a)
+    assert "UncopyableClient" not in repr(bound_a)
     assert repr(unbound) == repr(bound_a)
+
+    # Binding stays outside serialized dataclass fields so asdict never traverses the client.
+    assert "_client" not in {f.name for f in fields(MessageEvent)}
+    unbound_dict = asdict(unbound)
+    bound_dict = asdict(bound_a)
+    assert "_client" not in unbound_dict
+    assert "_client" not in bound_dict
+    assert bound_dict == unbound_dict
+
+
+async def test_equal_events_with_unhashable_raw_keep_distinct_clients() -> None:
+    c1 = RecordingClient()
+    c2 = RecordingClient()
+    raw = Node(tag="message", attrs={"id": "m1"})
+
+    ev1 = MessageEvent(USER_JID, USER_JID, "m1", "ping", raw=raw, _client=c1)
+    ev2 = MessageEvent(USER_JID, USER_JID, "m1", "ping", raw=raw, _client=c2)
+    assert ev1 == ev2
+
+    await ev1.answer("from 1")
+    await ev2.answer("from 2")
+    assert [c[1]["text"] for c in c1.calls] == ["from 1"]
+    assert [c[1]["text"] for c in c2.calls] == ["from 2"]
 
 
 async def test_answer_reply_and_react_in_direct_chat() -> None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import weakref
+from dataclasses import InitVar, dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
 from aiowapy.protocol.media import MediaInfo
@@ -31,7 +32,16 @@ class _MessageClient(Protocol):
     ) -> SendResult: ...
 
 
-@dataclass(frozen=True, slots=True)
+_EVENT_CLIENTS: dict[int, tuple[weakref.ref[MessageEvent], _MessageClient]] = {}
+
+
+def _discard_client(key: int, ref: weakref.ref[MessageEvent]) -> None:
+    entry = _EVENT_CLIENTS.get(key)
+    if entry is not None and entry[0] is ref:
+        _EVENT_CLIENTS.pop(key, None)
+
+
+@dataclass(frozen=True, slots=True, weakref_slot=True)
 class MessageEvent:
     """A decrypted incoming message: text, an attachment, or both."""
 
@@ -44,20 +54,22 @@ class MessageEvent:
     from_me: bool = False
     sender_key: bool = False
     raw: Node | None = None
-    _client: _MessageClient | None = field(
-        default=None,
-        kw_only=True,
-        repr=False,
-        compare=False,
-        hash=False,
-    )
+    _client: InitVar[_MessageClient | None] = field(default=None, kw_only=True)
+
+    def __post_init__(self, _client: _MessageClient | None) -> None:
+        if _client is not None:
+            key = id(self)
+            ref = weakref.ref(self)
+            _EVENT_CLIENTS[key] = (ref, _client)
+            weakref.finalize(self, _discard_client, key, ref)
 
     def _require_client(self) -> _MessageClient:
-        if self._client is None:
-            raise RuntimeError(
-                "MessageEvent is not bound to a client; construct it via Client or pass _client"
-            )
-        return self._client
+        entry = _EVENT_CLIENTS.get(id(self))
+        if entry is not None and entry[0]() is self:
+            return entry[1]
+        raise RuntimeError(
+            "MessageEvent is not bound to a client; construct it via Client or pass _client"
+        )
 
     async def answer(self, text: str, *, wait_for_message: bool = True) -> SendResult:
         """Send a text message to the same chat without quoting this message."""
