@@ -69,6 +69,42 @@ async def test_query_times_out() -> None:
         await stream.query(Node(tag="iq", attrs={"id": "1"}), timeout=0.05)
 
 
+async def test_duplicate_in_flight_query_id_is_rejected() -> None:
+    class SignallingTransport(FakeTransport):
+        def __init__(self) -> None:
+            super().__init__()
+            self.first_send = asyncio.Event()
+
+        async def send_encrypted(self, payload: bytes) -> None:
+            await super().send_encrypted(payload)
+            self.first_send.set()
+
+    transport = SignallingTransport()
+    stream = NodeStream(transport)  # type: ignore[arg-type]
+    await stream.start()
+    original = asyncio.create_task(
+        stream.query(Node(tag="iq", attrs={"id": "42", "type": "get"}), timeout=5)
+    )
+    await transport.first_send.wait()
+
+    with pytest.raises(StreamError, match="already in flight"):
+        await stream.query(Node(tag="iq", attrs={"id": "42", "type": "get"}), timeout=0.2)
+    assert len(transport.sent) == 1
+
+    await transport.incoming.put(encode_node(Node(tag="iq", attrs={"id": "42", "type": "result"})))
+    response = await original
+    assert response.attrs["type"] == "result"
+
+    reuse = asyncio.create_task(
+        stream.query(Node(tag="iq", attrs={"id": "42", "type": "get"}), timeout=5)
+    )
+    await asyncio.sleep(0.01)
+    assert len(transport.sent) == 2
+    await transport.incoming.put(encode_node(Node(tag="iq", attrs={"id": "42", "type": "result"})))
+    assert (await reuse).attrs["type"] == "result"
+    await stream.close()
+
+
 async def test_listeners_see_non_query_nodes() -> None:
     transport = FakeTransport()
     stream = NodeStream(transport)  # type: ignore[arg-type]
