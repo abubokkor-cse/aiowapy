@@ -133,6 +133,8 @@ broken handler never silences the rest.
 Keep a reference to the handler you register. When you no longer need it,
 pass just that handler to `router.remove()`.
 
+<!-- aiowapy:smoke-example temporary-handler -->
+
 ```python
 async def temporary(event: MessageEvent) -> None:
     print(event.text)
