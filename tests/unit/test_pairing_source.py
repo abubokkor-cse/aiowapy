@@ -1,13 +1,20 @@
 from __future__ import annotations
 
+from typing import get_args
+
 import pytest
 
 from aiowapy.creds import generate_credentials
 from aiowapy.pairing import (
+    PLATFORM_IDS,
     QR_FIRST_TTL,
     QR_NEXT_TTL,
+    PairingPlatform,
+    PairingPlatformLiteral,
     PairingQrError,
     PairingQrSource,
+    build_pairing_payload,
+    pairing_qr,
 )
 
 
@@ -64,3 +71,48 @@ def test_qr_is_decodable_size_for_real_payload() -> None:
     assert item is not None
     assert item.qr.version >= 5
     assert item.qr.size == 17 + 4 * item.qr.version
+
+
+def test_pairing_platform_enum_and_literal_parity() -> None:
+    enum_values = {member.value for member in PairingPlatform}
+    literal_values = set(get_args(PairingPlatformLiteral))
+    assert enum_values == set(PLATFORM_IDS)
+    assert literal_values == set(PLATFORM_IDS)
+    assert PairingPlatform.CHROME == "chrome"
+
+
+def test_pairing_platform_enum_and_string_produce_identical_payloads() -> None:
+    creds = generate_credentials()
+    for member in PairingPlatform:
+        from_enum = build_pairing_payload(
+            "2@ref",
+            creds.noise_public,
+            creds.identity_public,
+            creds.adv_secret_key,
+            platform=member,
+        )
+        from_str = build_pairing_payload(
+            "2@ref",
+            creds.noise_public,
+            creds.identity_public,
+            creds.adv_secret_key,
+            platform=member.value,  # type: ignore[arg-type]
+        )
+        assert from_enum == from_str
+        assert from_enum.endswith(f",{PLATFORM_IDS[member]}")
+
+    qr_enum, _ = pairing_qr("2@ref", creds, platform=PairingPlatform.FIREFOX)
+    qr_str, _ = pairing_qr("2@ref", creds, platform="firefox")
+    assert qr_enum == qr_str
+
+
+def test_invalid_pairing_platform_still_raises_pairing_qr_error() -> None:
+    creds = generate_credentials()
+    with pytest.raises(PairingQrError, match="unknown platform"):
+        build_pairing_payload(
+            "2@ref",
+            creds.noise_public,
+            creds.identity_public,
+            creds.adv_secret_key,
+            platform="invalid-browser",  # type: ignore[arg-type]
+        )

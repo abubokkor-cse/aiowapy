@@ -11,7 +11,8 @@ from __future__ import annotations
 import base64
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from typing import Final
+from enum import StrEnum
+from typing import Final, Literal
 
 from aiowapy.creds import DeviceCredentials
 from aiowapy.errors import WapyError
@@ -19,17 +20,47 @@ from aiowapy.qr.encoder import QrCode, encode
 
 PAIRING_URL: Final = "https://wa.me/settings/linked_devices#"
 
+
+class PairingPlatform(StrEnum):
+    """Companion platform names accepted by WhatsApp QR pairing payloads."""
+
+    UNKNOWN = "unknown"
+    CHROME = "chrome"
+    EDGE = "edge"
+    FIREFOX = "firefox"
+    IE = "ie"
+    OPERA = "opera"
+    SAFARI = "safari"
+    ELECTRON = "electron"
+    UWP = "uwp"
+    OTHER = "other"
+
+
+PairingPlatformLiteral = Literal[
+    "unknown",
+    "chrome",
+    "edge",
+    "firefox",
+    "ie",
+    "opera",
+    "safari",
+    "electron",
+    "uwp",
+    "other",
+]
+PairingPlatformLike = PairingPlatform | PairingPlatformLiteral
+
 PLATFORM_IDS: Final[dict[str, int]] = {
-    "unknown": 0,
-    "chrome": 1,
-    "edge": 2,
-    "firefox": 3,
-    "ie": 4,
-    "opera": 5,
-    "safari": 6,
-    "electron": 7,
-    "uwp": 8,
-    "other": 9,
+    PairingPlatform.UNKNOWN: 0,
+    PairingPlatform.CHROME: 1,
+    PairingPlatform.EDGE: 2,
+    PairingPlatform.FIREFOX: 3,
+    PairingPlatform.IE: 4,
+    PairingPlatform.OPERA: 5,
+    PairingPlatform.SAFARI: 6,
+    PairingPlatform.ELECTRON: 7,
+    PairingPlatform.UWP: 8,
+    PairingPlatform.OTHER: 9,
 }
 
 
@@ -49,9 +80,13 @@ def build_pairing_payload(
     identity_public: bytes,
     adv_secret: str,
     *,
-    platform: str = "chrome",
+    platform: PairingPlatformLike = PairingPlatform.CHROME,
 ) -> str:
-    """Assemble the string that a phone scans during device linking."""
+    """Assemble the string that a phone scans during device linking.
+
+    ``platform`` accepts either a :class:`PairingPlatform` member (e.g.
+    ``PairingPlatform.CHROME``) or its matching string literal (e.g. ``"chrome"``).
+    """
     if not ref:
         raise PairingQrError("pairing ref must not be empty")
     if "," in ref:
@@ -74,10 +109,14 @@ def pairing_qr(
     ref: str,
     credentials: DeviceCredentials,
     *,
-    platform: str = "chrome",
+    platform: PairingPlatformLike = PairingPlatform.CHROME,
     level: str = "M",
 ) -> tuple[str, QrCode]:
-    """Build the pairing payload from generated credentials and encode it."""
+    """Build the pairing payload from generated credentials and encode it.
+
+    ``platform`` accepts either a :class:`PairingPlatform` member or its matching
+    string literal.
+    """
     payload = build_pairing_payload(
         ref,
         credentials.noise_public,
@@ -119,7 +158,7 @@ class PairingQrSource:
         credentials: DeviceCredentials,
         refs: Iterable[str],
         *,
-        platform: str = "chrome",
+        platform: PairingPlatformLike = PairingPlatform.CHROME,
         level: str = "M",
         first_ttl: int = QR_FIRST_TTL,
         next_ttl: int = QR_NEXT_TTL,
