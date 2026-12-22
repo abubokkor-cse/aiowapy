@@ -724,12 +724,14 @@ class Client:
         return [self._peer(row) for row in rows]
 
     async def get_users(self, limit: int = 1000) -> list[Peer]:
-        rows = await self._require_store().list_peers(KIND_USER)
-        return [self._peer(row) for row in rows[:limit]]
+        """Known users, most recently updated first; the limit is applied by the store."""
+        rows = await self._require_store().list_peers(KIND_USER, limit=limit)
+        return [self._peer(row) for row in rows]
 
     async def get_groups(self, limit: int = 1000) -> list[Peer]:
-        rows = await self._require_store().list_peers(KIND_GROUP)
-        return [self._peer(row) for row in rows[:limit]]
+        """Known groups, most recently updated first; the limit is applied by the store."""
+        rows = await self._require_store().list_peers(KIND_GROUP, limit=limit)
+        return [self._peer(row) for row in rows]
 
     async def lid_for(self, jid: str) -> str | None:
         """The LID address of a phone-number JID, when the phone shared it."""

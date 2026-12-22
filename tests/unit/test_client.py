@@ -466,6 +466,28 @@ async def test_contact_names_and_user_listing(tmp_path: Path) -> None:
         await client.close()
 
 
+async def test_user_and_group_listings_are_bounded(tmp_path: Path) -> None:
+    client, _server, _credentials = await connected_client(tmp_path)
+    try:
+        for index in range(3):
+            jid = f"4910000000{index:02d}@s.whatsapp.net"
+            await client.set_contact_name(jid, f"Contact {index}")
+        await client.set_contact_name(GROUP, "Team")
+
+        assert len(await client.get_users()) == 3
+        assert len(await client.get_users(limit=1)) == 1
+        assert [group.jid for group in await client.get_groups()] == [GROUP]
+        assert [group.jid for group in await client.get_groups(limit=1)] == [GROUP]
+        assert await client.get_users(limit=0) == []
+
+        with pytest.raises(ValueError):
+            await client.get_users(limit=-1)
+        with pytest.raises(ValueError):
+            await client.get_groups(limit=-1)
+    finally:
+        await client.close()
+
+
 async def test_history_paging(tmp_path: Path) -> None:
     client, _server, _credentials = await connected_client(tmp_path)
     try:
