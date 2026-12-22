@@ -88,6 +88,48 @@ async def test_listeners_see_non_query_nodes() -> None:
     await stream.close()
 
 
+async def test_listener_returning_task_is_awaited_before_next_listener() -> None:
+    stream = NodeStream(FakeTransport())  # type: ignore[arg-type]
+    loop = asyncio.get_running_loop()
+    gate: asyncio.Future[None] = loop.create_future()
+    order: list[str] = []
+
+    async def finish_later() -> None:
+        await gate
+        order.append("task")
+
+    def task_listener(node: Node) -> asyncio.Task[None]:
+        return loop.create_task(finish_later())
+
+    def second_listener(node: Node) -> None:
+        order.append("second")
+
+    stream.on_node(task_listener)
+    stream.on_node(second_listener)
+    gate.set_result(None)
+    await stream._dispatch(Node(tag="success"))
+    assert order == ["task", "second"]
+
+
+async def test_listener_returning_future_is_awaited_before_next_listener() -> None:
+    stream = NodeStream(FakeTransport())  # type: ignore[arg-type]
+    loop = asyncio.get_running_loop()
+    future: asyncio.Future[None] = loop.create_future()
+    seen: list[bool] = []
+
+    def future_listener(node: Node) -> asyncio.Future[None]:
+        loop.call_soon(future.set_result, None)
+        return future
+
+    def second_listener(node: Node) -> None:
+        seen.append(future.done())
+
+    stream.on_node(future_listener)
+    stream.on_node(second_listener)
+    await stream._dispatch(Node(tag="success"))
+    assert seen == [True]
+
+
 async def test_send_failure_is_wrapped() -> None:
     class Broken(FakeTransport):
         async def send_encrypted(self, payload: bytes) -> None:

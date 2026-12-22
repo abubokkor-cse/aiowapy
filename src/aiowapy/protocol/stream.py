@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
@@ -80,6 +81,12 @@ class NodeStream:
             self._reader = None
 
     def on_node(self, listener: Callable[[Node], Awaitable[None] | None]) -> None:
+        """Register a listener for nodes that are not replies to a pending query.
+
+        If a listener returns an awaitable (coroutine, Task or Future), dispatch waits for
+        it before calling the next listener, and an exception from it propagates into the
+        read loop. A Task or Future that never completes therefore stalls dispatch.
+        """
         self._listeners.append(listener)
 
     async def send(self, node: Node) -> None:
@@ -153,5 +160,5 @@ class NodeStream:
             return
         for listener in list(self._listeners):
             result = listener(node)
-            if asyncio.iscoroutine(result):
+            if inspect.isawaitable(result):
                 await result
