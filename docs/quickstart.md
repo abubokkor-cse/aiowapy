@@ -150,4 +150,6 @@ async def echo(event: MessageEvent) -> None:
 - **Keepalive** is a node-level `<iq xmlns="w:p"><ping/></iq>` every 30 seconds; the
   connection counts as dead after 35 seconds of silence.
 - **Session file** is created with `0600` permissions. It contains the private keys:
-  treat it like a password.
+  treat it like a password. See
+  [Troubleshooting storage problems](storage.md#troubleshooting-storage-problems) for
+  safe steps to diagnose and report storage errors without sharing the session.
