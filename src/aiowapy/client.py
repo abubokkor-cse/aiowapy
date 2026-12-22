@@ -1108,6 +1108,7 @@ class Client:
                 timestamp=received.timestamp,
                 from_me=received.sender_jid == (self.info.jid if self.info else None),
                 raw=node,
+                _client=self,
             )
         )
 

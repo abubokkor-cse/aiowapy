@@ -52,7 +52,7 @@ async def main() -> None:
 
         @client.router.message(F.text.startswith("/ping"))
         async def ping(event: MessageEvent) -> None:
-            await client.send_text(event.chat_jid, "pong", quote=event.message_id)
+            await event.reply("pong")
 
         await client.run()
 
