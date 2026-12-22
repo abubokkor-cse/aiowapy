@@ -4,6 +4,43 @@
 spirit of Pyrogram: credentials, Signal sessions, prekeys, app state, **chats, contacts,
 messages and reactions**.
 
+## Troubleshooting storage problems
+
+A `.session` file is not a disposable cache: it contains account credentials as well as
+messages. Do not delete, overwrite or share a live session file while diagnosing a
+storage problem.
+
+1. **Locate the configured path.** The session path is the one passed to `Client(...)`
+   or `ClientSession(...)`, for example `Client("bot.session")`. A relative path is
+   resolved from the working directory of the running process, which may not be the
+   directory containing your script. Check that argument and the process working
+   directory before assuming the file is missing.
+2. **Check the parent directory.** It must exist and be writable by the user running
+   the process. The session file is created with `0600` permissions; keep the parent
+   directory private as well. On POSIX systems you can inspect the modes with fictional
+   paths like these:
+
+   ```bash
+   ls -ld /home/example/aiowapy
+   ls -l /home/example/aiowapy/bot.session
+   ```
+
+   Fix ownership or permissions narrowly for the account that runs the process. Do not
+   make the directory or session file world-readable or world-writable to work around an
+   error.
+3. **Reproduce with a fresh temporary store.** Leave the live session untouched and try
+   a separate disposable path, such as `/tmp/aiowapy-report.session`, in a demo or a
+   minimal script. Never reuse a live session in demos, screenshots, tests or bug
+   reports, and never copy it into an issue, pull request or chat.
+
+When reporting a storage problem, it is safe to share the aiowapy and Python versions,
+your operating system, the exact error message with paths and identifiers redacted, the
+steps needed to reproduce it with a fictional path, whether a fresh temporary store
+shows the same problem, and the permission mode of the parent directory. Do not share
+the `.session` file, its SQLite sidecars (`-wal` or `-shm` files), phone numbers or
+JIDs, QR or pairing codes, or captures and logs that contain messages, keys or other
+account data.
+
 ## Chats and contacts
 
 ```python
