@@ -105,6 +105,7 @@ raised.
 ## Receiving
 
 ```python
+from aiowapy import MediaType
 from aiowapy.router import F
 
 
@@ -116,6 +117,10 @@ async def handle(event: MessageEvent) -> None:
 @client.router.message(F.photo)
 async def on_image(event: MessageEvent) -> None:
     data = await client.download_media(event.media)
+
+
+# Media filters also accept MediaType members or literal strings:
+# F.media(MediaType.IMAGE) or F.media("image")
 ```
 
 Events: `MessageEvent`, `ReactionEvent`, `EditEvent`, `RevokeEvent`, `HistorySyncEvent`,

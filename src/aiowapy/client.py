@@ -13,6 +13,7 @@ from typing import Any
 
 from aiowapy.creds import DeviceCredentials, generate_credentials
 from aiowapy.crypto.primitives import generate_keypair
+from aiowapy.enums import MediaTypeLike
 from aiowapy.errors import WapyError
 from aiowapy.events import (
     AnyEvent,
@@ -531,7 +532,7 @@ class Client:
         self,
         jid: str,
         data: bytes,
-        media_type: str,
+        media_type: MediaTypeLike,
         *,
         caption: str | None = None,
         file_name: str | None = None,
@@ -1328,7 +1329,7 @@ _DEFAULT_MIME = {
 }
 
 
-def default_mime_type(media_type: str) -> str:
+def default_mime_type(media_type: MediaTypeLike) -> str:
     return _DEFAULT_MIME.get(media_type, "application/octet-stream")
 
 
