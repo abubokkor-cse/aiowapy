@@ -384,6 +384,79 @@ async def test_group_service_caches_group_info(tmp_path) -> None:
         await store.close()
 
 
+async def test_group_service_retries_an_invalidation_after_a_failed_refresh(tmp_path) -> None:
+    store = SessionStore(tmp_path / "bot.session")
+    await store.open()
+    try:
+        now = 100.0
+        calls: list[Node] = []
+        fail_next = [False]
+
+        class Querier:
+            async def query(self, node: Node, *, timeout: float | None = None) -> Node:
+                calls.append(node)
+                if fail_next[0]:
+                    fail_next[0] = False
+                    raise RuntimeError("stream closed")
+                return group_node(subject=f"Team {len(calls)}")
+
+        service = GroupService(Querier(), store, ttl=10, clock=lambda: now, id_factory=lambda: "id")
+        first = await service.info(GROUP)
+        assert first.subject == "Team 1"
+
+        service.invalidate(GROUP)
+        fail_next[0] = True
+        with pytest.raises(RuntimeError):
+            await service.info(GROUP)
+        assert len(calls) == 2
+
+        # The invalidation outlives the failure, so the next read retries the
+        # query instead of serving the row it was meant to replace.
+        refreshed = await service.info(GROUP)
+        assert refreshed.subject == "Team 3"
+        assert len(calls) == 3
+
+        # Once the refresh succeeded the cached row is authoritative again.
+        now = 109.0
+        assert await service.info(GROUP) == refreshed
+        assert len(calls) == 3
+    finally:
+        await store.close()
+
+
+async def test_group_service_keeps_an_invalidation_raised_during_a_refresh(tmp_path) -> None:
+    store = SessionStore(tmp_path / "bot.session")
+    await store.open()
+    try:
+        calls: list[Node] = []
+        service: GroupService | None = None
+
+        class Querier:
+            async def query(self, node: Node, *, timeout: float | None = None) -> Node:
+                calls.append(node)
+                assert service is not None
+                if len(calls) == 2:
+                    # A second invalidate() lands while the refresh is in flight.
+                    service.invalidate(GROUP)
+                return group_node(subject=f"Team {len(calls)}")
+
+        service = GroupService(Querier(), store, id_factory=lambda: "id")
+        assert (await service.info(GROUP)).subject == "Team 1"
+
+        service.invalidate(GROUP)
+        assert (await service.info(GROUP)).subject == "Team 2"
+
+        # The response for the first invalidation predates the second one, so
+        # that invalidation must survive and force another read.
+        assert (await service.info(GROUP)).subject == "Team 3"
+        assert len(calls) == 3
+
+        assert (await service.info(GROUP)).subject == "Team 3"
+        assert len(calls) == 3
+    finally:
+        await store.close()
+
+
 async def test_group_service_cache_expires_at_ttl(tmp_path) -> None:
     store = SessionStore(tmp_path / "bot.session")
     await store.open()
