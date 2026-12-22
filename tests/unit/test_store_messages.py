@@ -58,6 +58,31 @@ async def test_list_peers_filters_by_kind(store: SessionStore) -> None:
     assert len(await store.list_peers()) == 2
 
 
+async def test_list_peers_applies_a_bounded_limit(store: SessionStore) -> None:
+    peers = [f"4910000000{index:02d}@s.whatsapp.net" for index in range(5)]
+    for jid in peers:
+        await store.upsert_peer(jid, "user")
+    await store.upsert_peer(GROUP, "group", subject="Team")
+
+    # Every peer shares a last_update_on second, so jid breaks the ties.
+    everything = await store.list_peers()
+    assert len(everything) == 6
+
+    bounded = await store.list_peers(limit=2)
+    assert [row["jid"] for row in bounded] == [row["jid"] for row in everything[:2]]
+
+    bounded_users = await store.list_peers("user", limit=2)
+    expected_users = [row["jid"] for row in everything if row["kind"] == "user"][:2]
+    assert [row["jid"] for row in bounded_users] == expected_users
+
+    assert await store.list_peers(limit=0) == []
+
+    with pytest.raises(ValueError):
+        await store.list_peers(limit=-1)
+    with pytest.raises(ValueError):
+        await store.list_peers("user", limit=-1)
+
+
 async def test_messages_are_stored_newest_first(store: SessionStore) -> None:
     for index in range(5):
         await store.save_message(

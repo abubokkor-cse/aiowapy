@@ -411,15 +411,31 @@ class SessionStore:
             await cursor.close()
         return None if row is None else dict(row)
 
-    async def list_peers(self, kind: str | None = None) -> list[dict[str, Any]]:
+    async def list_peers(
+        self,
+        kind: str | None = None,
+        *,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Peers ordered by most recent update; `limit=None` returns every match.
+
+        A negative limit is rejected instead of reaching SQLite, where `LIMIT -1`
+        means "no limit" and would silently return every row.
+        """
+        if limit is not None and limit < 0:
+            raise ValueError("limit must not be negative")
         query = "SELECT * FROM peers"
-        params: tuple[object, ...] = ()
+        params: list[object] = []
         if kind is not None:
             query += " WHERE kind = ?"
-            params = (kind,)
+            params.append(kind)
         query += " ORDER BY last_update_on DESC, jid"
+        if limit is not None:
+            # `LIMIT 0` returns no rows, matching the previous `rows[:0]` slice.
+            query += " LIMIT ?"
+            params.append(limit)
         async with self._tx(write=False) as conn:
-            cursor = await conn.execute(query, params)
+            cursor = await conn.execute(query, tuple(params))
             rows = await cursor.fetchall()
             await cursor.close()
         return [dict(row) for row in rows]
