@@ -100,6 +100,10 @@ class NodeStream:
         node_id = node.attrs.get("id")
         if not node_id:
             raise StreamError("queries require an id attribute")
+        # A second query with an id still in flight would overwrite the first entry, so the
+        # first reply would complete the wrong caller. Reject it before anything is sent.
+        if node_id in self._pending:
+            raise StreamError(f"query id {node_id!r} is already in flight")
         future: asyncio.Future[Node] = asyncio.get_running_loop().create_future()
         self._pending[node_id] = future
         try:
