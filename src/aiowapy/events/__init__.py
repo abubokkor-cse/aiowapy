@@ -2,23 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from aiowapy.protocol.media import MediaInfo
+from aiowapy.events.message import MessageEvent
 from aiowapy.protocol.wabinary import Node
-
-
-@dataclass(frozen=True, slots=True)
-class MessageEvent:
-    """A decrypted incoming message: text, an attachment, or both."""
-
-    chat_jid: str
-    sender_jid: str
-    message_id: str
-    text: str | None = None
-    media: MediaInfo | None = None
-    timestamp: int | None = None
-    from_me: bool = False
-    sender_key: bool = False
-    raw: Node | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,3 +111,18 @@ AnyEvent = (
     | DisconnectedEvent
     | NotificationEvent
 )
+
+__all__ = [
+    "AnyEvent",
+    "ChatStateEvent",
+    "ConnectedEvent",
+    "DisconnectedEvent",
+    "EditEvent",
+    "HistorySyncEvent",
+    "MessageEvent",
+    "NotificationEvent",
+    "PresenceEvent",
+    "ReactionEvent",
+    "ReceiptEvent",
+    "RevokeEvent",
+]
