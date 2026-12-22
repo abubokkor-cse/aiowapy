@@ -48,6 +48,40 @@ import the client, `store` never imports the network, and `events`/`models` stay
 data-only. If a change needs a new edge in that graph, update the test deliberately
 instead of working around it.
 
+## Event path & offline test map
+
+An incoming message stanza follows this path on `main`:
+
+1. [`Client._handle_message`](src/aiowapy/client.py) passes the raw `Node` to the
+   receiver (`self._receiver.receive(node)`), handles decrypt retries, app-state keys,
+   reactions, and protocol events, stores the message via `_record_incoming`, and
+   optionally sends a delivery receipt when `auto_receipts` is enabled.
+2. It constructs a [`MessageEvent`](src/aiowapy/events.py) and calls
+   [`Client._emit`](src/aiowapy/client.py), which schedules
+   [`Router.dispatch`](src/aiowapy/router.py) as a tracked background `asyncio.Task`
+   (`name="wapy-dispatch-event"`) and logs unhandled exceptions through `_track`.
+3. [`Router.dispatch`](src/aiowapy/router.py) iterates over a snapshot of registered
+   handlers in registration order, checks `isinstance(event, event_type)` and every
+   filter predicate, awaits awaitable handlers, and reports filter/handler errors via
+   `router.on_error` (or `logger.exception`) so one failure does not stop the rest.
+
+By contrast, connection lifecycle events — `ConnectedEvent` and `DisconnectedEvent`
+in [`src/aiowapy/client.py`](src/aiowapy/client.py) — are **directly awaited** via
+`await self.router.dispatch(...)` rather than scheduled through `_emit`, so handlers
+finish before connection state transitions continue.
+
+| Area | Offline test file |
+|---|---|
+| Filters & dispatch (`Router`, `F`) | [`tests/unit/test_router.py`](tests/unit/test_router.py) |
+| Client & reconnect lifecycle | [`tests/unit/test_client.py`](tests/unit/test_client.py) |
+| Layer import boundaries | [`tests/test_import_graph.py`](tests/test_import_graph.py) |
+
+To test a new filter without a network connection, construct a synthetic `MessageEvent`
+(using the `message(...)` helper in [`tests/unit/test_router.py`](tests/unit/test_router.py)),
+call the filter directly for boolean cases and non-matching event types (such as
+`ReceiptEvent`), and register it on a bare `Router()` before awaiting
+`router.dispatch(event)`.
+
 ## Style
 
 - Line length 100, ruff with `E F I UP B SIM TID`.
