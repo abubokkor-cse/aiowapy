@@ -2,22 +2,24 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final, Literal
+
+from aiowapy.enums import MediaType, normalize_media_type
 
 KIND_USER = "user"
 KIND_GROUP = "group"
 
-MEDIA_IMAGE = "image"
-MEDIA_VIDEO = "video"
-MEDIA_AUDIO = "audio"
-MEDIA_PTT = "ptt"
-MEDIA_DOCUMENT = "document"
-MEDIA_STICKER = "sticker"
+MEDIA_IMAGE: Final[Literal["image"]] = "image"
+MEDIA_VIDEO: Final[Literal["video"]] = "video"
+MEDIA_AUDIO: Final[Literal["audio"]] = "audio"
+MEDIA_PTT: Final[Literal["ptt"]] = "ptt"
+MEDIA_DOCUMENT: Final[Literal["document"]] = "document"
+MEDIA_STICKER: Final[Literal["sticker"]] = "sticker"
 
 
 @dataclass(frozen=True, slots=True)
 class MediaInfo:
-    media_type: str
+    media_type: MediaType | str
     mime_type: str
     url: str
     direct_path: str
@@ -32,6 +34,9 @@ class MediaInfo:
     height: int | None = None
     is_ptt: bool = False
     media_key_timestamp: int | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "media_type", normalize_media_type(self.media_type))
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +90,7 @@ class StoredMessage:
 
 def media_to_dict(media: MediaInfo) -> dict[str, Any]:
     return {
-        "media_type": media.media_type,
+        "media_type": str(media.media_type),
         "mime_type": media.mime_type,
         "url": media.url,
         "direct_path": media.direct_path,

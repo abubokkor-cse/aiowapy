@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from aiowapy.client import Client, ClientError, ClientInfo
+from aiowapy.enums import MediaType, MediaTypeLike
 from aiowapy.errors import StoreError, StoreNotOpenError, WapyError
 from aiowapy.events import (
     ChatStateEvent,
@@ -31,6 +32,8 @@ __all__ = [
     "EditEvent",
     "F",
     "HistorySyncEvent",
+    "MediaType",
+    "MediaTypeLike",
     "MessageEvent",
     "NotificationEvent",
     "PairingPlatform",

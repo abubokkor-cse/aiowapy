@@ -6,6 +6,7 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from aiowapy.enums import MediaTypeLike
 from aiowapy.events import AnyEvent, MessageEvent
 from aiowapy.models import (
     MEDIA_AUDIO,
@@ -122,7 +123,7 @@ class TextFilter(Filter):
 
 
 class _MediaFilter(Filter):
-    def __init__(self, media_type: str | None) -> None:
+    def __init__(self, media_type: MediaTypeLike | None) -> None:
         self._media_type = media_type
 
     def __call__(self, event: AnyEvent) -> bool:
@@ -188,7 +189,7 @@ class F:
         return _Field("from_me", value)
 
     @staticmethod
-    def media(media_type: str | None = None) -> Filter:
+    def media(media_type: MediaTypeLike | None = None) -> Filter:
         return _MediaFilter(media_type)
 
     @staticmethod
