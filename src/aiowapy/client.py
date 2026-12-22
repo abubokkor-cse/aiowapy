@@ -135,21 +135,90 @@ class OutgoingMessage:
     payload: bytes
 
 
+def _resolve_session_path(path: Path | str, workdir: Path | str | None = None) -> Path:
+    """Resolve a client session name or path to a ``.session`` SQLite file.
+
+    Rules:
+    - ``"bot"`` and ``"bot.session"`` both resolve to ``bot.session``.
+    - Relative paths are joined under ``workdir`` when provided; absolute paths
+      ignore ``workdir``.
+    - Empty names and non-``.session`` extensions (such as ``.txt`` or ``.db``)
+      raise :class:`ValueError` without touching the filesystem.
+    - Existing extensionless files are never silently renamed, overwritten, or
+      bypassed — an actionable migration error is raised instead.
+    """
+    raw_text = str(path)
+    if not raw_text or not raw_text.strip():
+        raise ValueError("session path must not be empty")
+    candidate = Path(path)
+    if (
+        not candidate.name
+        or candidate.name in {".", "..", ".session"}
+        or raw_text.endswith(("/", "\\"))
+    ):
+        raise ValueError(f"invalid session name: {raw_text!r}")
+
+    if workdir is not None and not candidate.is_absolute():
+        candidate = Path(workdir) / candidate
+
+    suffix = candidate.suffix
+    if suffix == ".session":
+        if not candidate.stem:
+            raise ValueError(f"session name before '.session' must not be empty: {raw_text!r}")
+        resolved = candidate
+    elif suffix:
+        raise ValueError(
+            f"unexpected session extension {suffix!r} in {str(candidate)!r}; "
+            "use a '.session' filename (or extensionless name). "
+            "To migrate an existing SQLite session safely, stop the client and move "
+            "the file together with any '-wal' and '-shm' sidecar files to a '.session' path."
+        )
+    else:
+        resolved = candidate.with_name(f"{candidate.name}.session")
+        if candidate.exists():
+            if resolved.exists():
+                raise ValueError(
+                    f"both {str(candidate)!r} and {str(resolved)!r} exist; refusing to choose "
+                    "between them automatically. Stop the client and reconcile or rename the "
+                    "legacy file (plus any '-wal' and '-shm' sidecar files) manually."
+                )
+            raise ValueError(
+                f"found existing extensionless session file {str(candidate)!r}; refusing to "
+                f"create a new session at {str(resolved)!r}. Stop the client and migrate it "
+                "manually by renaming the file along with any '-wal' and '-shm' sidecar files "
+                f"to {str(resolved)!r}."
+            )
+
+    if resolved.is_dir():
+        raise ValueError(
+            f"resolved session path {str(resolved)!r} is an existing directory, not a file; "
+            "choose a different session name/path or move the directory before opening the client."
+        )
+
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
 class Client:
     """A connected WhatsApp session.
 
     Usage:
 
-        client = Client("bot.session", qr_callback=show_qr)
+        client = Client("bot", workdir="sessions", qr_callback=show_qr)
         await client.connect()
         await client.send_text("4917...@s.whatsapp.net", "hi")
         await client.run()          # serves until closed
+
+    ``"bot"`` and ``"bot.session"`` both resolve to ``bot.session``. When
+    ``workdir`` is passed, relative paths are placed under it; absolute paths
+    ignore ``workdir``. Missing parent directories are created automatically.
     """
 
     def __init__(
         self,
         path: Path | str,
         *,
+        workdir: Path | str | None = None,
         transport_factory: Callable[[], Transport] | None = None,
         qr_callback: Callable[[object], Awaitable[None] | None] | None = None,
         push_name: str = DEFAULT_PUSH_NAME,
@@ -168,7 +237,7 @@ class Client:
     ) -> None:
         self.router = Router()
         self.push_name = push_name
-        self._path = Path(path)
+        self._path = _resolve_session_path(path, workdir=workdir)
         self._factory = transport_factory or (lambda: WhatsAppTransport())
         self._qr_callback = qr_callback
         self._platform = platform

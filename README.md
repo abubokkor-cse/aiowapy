@@ -47,7 +47,7 @@ from aiowapy.router import F
 
 
 async def main() -> None:
-    async with Client("bot.session") as client:
+    async with Client("bot") as client:  # resolves to bot.session (or pass workdir="sessions")
         print("connected as", client.info.jid)
 
         @client.router.message(F.text.startswith("/ping"))
@@ -68,6 +68,18 @@ session file keeps the keys and later runs only log in.
 
 `.session` is SQLite and holds everything: credentials, Signal sessions, prekeys,
 app state, **chats, contacts and messages**.
+
+`Client("bot")` and `Client("bot.session")` both resolve to `bot.session`; pass
+`workdir="sessions"` to place relative names under `sessions/bot.session` (absolute
+paths ignore `workdir`). Missing parent directories are created automatically.
+Keep `*.session`, `*.session-wal`, and `*.session-shm` ignored in git so credentials
+are never committed.
+
+> **Breaking change & safe migration:** Empty names, non-`.session` extensions
+> (such as `.txt` or `.db`), and existing extensionless files are now rejected with
+> `ValueError` instead of silently creating a new session or switching accounts.
+> To migrate a legacy SQLite session, stop the client first and rename the file
+> together with any `-wal` and `-shm` sidecar files to `<name>.session`.
 
 ```python
 history = await client.get_chat_history(chat_jid, limit=50)  # newest first
