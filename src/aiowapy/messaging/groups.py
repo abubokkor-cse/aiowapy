@@ -114,11 +114,12 @@ class GroupService:
         self._ttl = ttl
         self._clock = clock
         self._new_id = id_factory or (lambda: secrets.token_hex(4))
-        self._pending_invalidations: set[str] = set()
+        self._pending_invalidations: dict[str, int] = {}
+        self._invalidation_seq = 0
 
     async def info(self, group_jid: str, *, refresh: bool = False) -> GroupInfo:
-        if group_jid in self._pending_invalidations:
-            self._pending_invalidations.discard(group_jid)
+        token = self._pending_invalidations.get(group_jid)
+        if token is not None:
             refresh = True
         if not refresh:
             cached = await self._store.get_group(group_jid)
@@ -129,6 +130,11 @@ class GroupService:
         response = await self._querier.query(build_group_info_query(group_jid, self._new_id()))
         info = parse_group_info(response)
         await self._store.put_group(group_jid, group_info_to_dict(info), self._clock())
+        # A failed query keeps the invalidation pending so the next read retries
+        # instead of serving the row it was meant to replace. A refresh that
+        # started before a newer invalidate() leaves that one pending too.
+        if token is not None and self._pending_invalidations.get(group_jid) == token:
+            del self._pending_invalidations[group_jid]
         return info
 
     async def participants(self, group_jid: str) -> list[str]:
@@ -136,7 +142,8 @@ class GroupService:
 
     def invalidate(self, group_jid: str) -> None:
         """Drop the cached answer; the next read goes to the server."""
-        self._pending_invalidations.add(group_jid)
+        self._invalidation_seq += 1
+        self._pending_invalidations[group_jid] = self._invalidation_seq
 
     async def joined(self) -> list[GroupInfo]:
         response = await self._querier.query(build_joined_groups_query(self._new_id()))
