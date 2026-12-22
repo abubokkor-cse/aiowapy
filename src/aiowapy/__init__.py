@@ -20,7 +20,7 @@ from aiowapy.pairing import PairingPlatform, PairingPlatformLike
 from aiowapy.router import F, Router
 from aiowapy.session import ClientSession, SessionError, SessionState
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "ChatStateEvent",

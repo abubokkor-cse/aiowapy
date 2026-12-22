@@ -4,6 +4,62 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] — 2026-12-22
+
+Session handling, event ergonomics and router filters were expanded, with a
+breaking change to how `Client` resolves session paths.
+
+### Added
+
+- `MessageEvent.answer()`, `MessageEvent.reply()` and `MessageEvent.react()` delegate
+  to the client that emitted the event; `MessageEvent` now lives in the
+  `aiowapy.events` package with existing imports preserved.
+- `MediaType` (`StrEnum`), `MediaTypeLike` and `normalize_media_type()`; public media
+  APIs accept enum members or literal strings, and known inbound media types
+  normalize to `MediaType` while unknown values stay intact as strings.
+- `PairingPlatform` enum and literal typing for pairing APIs.
+- Router filter shortcuts: `F.photo`, `F.video`, `F.audio`, `F.voice`, `F.document`,
+  `F.sticker`, `F.group`, `F.private`, `F.incoming` and `F.outgoing`; plus
+  `F.text.regexp()` for compiled or string patterns.
+- `Client` accepts `workdir=` for relative session paths and resolves `"bot"` and
+  `"bot.session"` to the same `bot.session` file; missing parent directories are
+  created automatically.
+- Package-root re-exports for `EditEvent`, `ReactionEvent`, `RevokeEvent` and
+  `HistorySyncEvent`.
+- Offline examples for message routing and SQLite history, a privacy-conscious bug
+  report form, Telegram community links, and expanded documentation for storage,
+  media, app state, receiving, reconnect settings and handler lifecycle.
+- CI smoke-tests the built wheel outside the checkout and validates the strict docs
+  build on pull requests; expanded offline test coverage across storage, router,
+  media, groups, QR rendering and protocol streams.
+
+### Changed
+
+- **Breaking:** session paths are validated before opening the store. Empty or
+  whitespace names, unsupported extensions, existing extensionless session files and
+  existing directories at the resolved `.session` path now raise `ValueError` without
+  touching the filesystem. Legacy session files must be renamed together with their
+  `-wal` and `-shm` sidecar files to `<name>.session`.
+- `Client.get_users()` and `Client.get_groups()` apply limits in SQLite instead of
+  slicing in Python; negative limits are rejected with `ValueError`.
+- Group cache invalidations survive a failed refresh and preserve invalidations that
+  arrive while a refresh is in flight.
+- Protocol stream listeners returning `Task` or `Future` objects are awaited before
+  dispatch continues, and duplicate in-flight query IDs are rejected with
+  `StreamError`.
+
+### Fixed
+
+- Post-pairing history and app-state sync resume reliably, and failed history writes
+  are retried without duplicate writes.
+- Revoked message content stays cleared on replay and edit, and deleting chat messages
+  also clears their reactions.
+- Malformed numeric JID components return `None`; cached device lists are isolated
+  from callers; history pagination no longer loses messages with tied timestamps.
+- Single-chat lookups populate message statistics; blank media upload locations and
+  negative QR borders are rejected.
+- Router dispatch continues when an `on_error` hook raises.
+
 ## [0.2.0] — 2026-12-12
 
 Pairing, session persistence and stanza routing now follow the reference client
