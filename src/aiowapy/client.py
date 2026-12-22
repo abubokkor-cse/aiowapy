@@ -189,6 +189,12 @@ def _resolve_session_path(path: Path | str, workdir: Path | str | None = None) -
                 f"to {str(resolved)!r}."
             )
 
+    if resolved.is_dir():
+        raise ValueError(
+            f"resolved session path {str(resolved)!r} is an existing directory, not a file; "
+            "choose a different session name/path or move the directory before opening the client."
+        )
+
     resolved.parent.mkdir(parents=True, exist_ok=True)
     return resolved
 

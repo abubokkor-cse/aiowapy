@@ -1254,3 +1254,21 @@ def test_session_path_rejects_existing_extensionless_file(tmp_path: Path) -> Non
         Client(legacy)
     assert legacy.read_bytes() == b"old-data"
     assert modern.read_bytes() == b"new-data"
+
+
+@pytest.mark.parametrize("session_arg", ["bot", "bot.session"])
+def test_session_path_rejects_existing_directory(tmp_path: Path, session_arg: str) -> None:
+    sessions = tmp_path / "sessions"
+    existing_dir = sessions / "bot.session"
+    existing_dir.mkdir(parents=True)
+    existing_dir.chmod(0o755)
+    marker = existing_dir / "keep.txt"
+    marker.write_text("preserve me", encoding="utf-8")
+
+    before_mode = existing_dir.stat().st_mode & 0o777
+    with pytest.raises(ValueError, match="directory"):
+        Client(session_arg, workdir=sessions)
+
+    assert existing_dir.is_dir()
+    assert (existing_dir.stat().st_mode & 0o777) == before_mode
+    assert marker.read_text(encoding="utf-8") == "preserve me"
