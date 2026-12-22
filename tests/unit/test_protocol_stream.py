@@ -105,6 +105,48 @@ async def test_duplicate_in_flight_query_id_is_rejected() -> None:
     await stream.close()
 
 
+async def test_close_and_reader_exit_release_pending_waits() -> None:
+    # Explicit close: long deadlines, so only the shutdown can end these waits.
+    transport = FakeTransport()
+    stream = NodeStream(transport)  # type: ignore[arg-type]
+    await stream.start()
+    query_task = asyncio.create_task(
+        stream.query(Node(tag="iq", attrs={"id": "q1", "type": "get"}), timeout=30)
+    )
+    ack_task = asyncio.create_task(stream.wait_for_ack("m1", timeout=30))
+    await asyncio.sleep(0.01)
+    await stream.close()
+    await stream.close()  # repeated close must be harmless
+    _, pending = await asyncio.wait({query_task, ack_task}, timeout=0.5)
+    assert not pending, "still pending after close"
+    with pytest.raises(StreamError):
+        await query_task
+    assert await ack_task is False
+
+    # Reader exit: the transport fails only after both waits are registered.
+    gate = asyncio.Event()
+
+    class FailingTransport(FakeTransport):
+        async def recv_encrypted(self) -> bytes:
+            await gate.wait()
+            raise TransportError("socket is closed")
+
+    reader_stream = NodeStream(FailingTransport())  # type: ignore[arg-type]
+    await reader_stream.start()
+    query_task = asyncio.create_task(
+        reader_stream.query(Node(tag="iq", attrs={"id": "q2", "type": "get"}), timeout=30)
+    )
+    ack_task = asyncio.create_task(reader_stream.wait_for_ack("m2", timeout=30))
+    await asyncio.sleep(0.01)
+    gate.set()
+    _, pending = await asyncio.wait({query_task, ack_task}, timeout=0.5)
+    assert not pending, "still pending after reader exit"
+    with pytest.raises(StreamError):
+        await query_task
+    assert await ack_task is False
+    await reader_stream.close()
+
+
 async def test_listeners_see_non_query_nodes() -> None:
     transport = FakeTransport()
     stream = NodeStream(transport)  # type: ignore[arg-type]

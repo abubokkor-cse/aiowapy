@@ -71,9 +71,23 @@ class NodeStream:
     async def wait_closed(self) -> None:
         await self._closed_event.wait()
 
+    def _release_waiters(self) -> None:
+        """Resolve every outstanding wait so no caller stays pending after shutdown.
+
+        Futures that already have a result are left alone, so completed replies and
+        caller cancellations keep their own outcome.
+        """
+        for future in list(self._pending.values()):
+            if not future.done():
+                future.set_exception(StreamError("stream closed before a response arrived"))
+        for waiter in list(self._ack_waiters.values()):
+            if not waiter.done():
+                waiter.set_result(False)
+
     async def close(self) -> None:
         self._closed = True
         self._closed_event.set()
+        self._release_waiters()
         if self._reader is not None:
             self._reader.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -115,7 +129,11 @@ class NodeStream:
             self._pending.pop(node_id, None)
 
     async def wait_for_ack(self, message_id: str, *, timeout: float) -> bool:
-        """Wait for `<ack id=...>`; a timeout returns False, not an exception."""
+        """Wait for `<ack id=...>`.
+
+        Returns True when the ack arrives. Returns False on timeout, and also when the
+        stream is closed or its reader exits before the ack arrives; neither raises.
+        """
         if message_id in self._early_acks:
             del self._early_acks[message_id]
             return True
@@ -143,6 +161,7 @@ class NodeStream:
                 await self._dispatch(node)
         finally:
             self._closed_event.set()
+            self._release_waiters()
 
     async def _dispatch(self, node: Node) -> None:
         node_id = node.attrs.get("id")
