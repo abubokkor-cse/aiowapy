@@ -6,6 +6,11 @@ on:
     paths: ["docs/**", "mkdocs.yml", "src/**"]
   workflow_dispatch:
 
+# Push and manual deployments both update the same gh-pages branch.
+concurrency:
+  group: docs-gh-pages
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
