@@ -22,3 +22,52 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy src
       - run: uv run pytest
+
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv build --wheel
+      - name: Install and smoke-test the built wheel outside the checkout
+        working-directory: ${{ runner.temp }}
+        env:
+          CHECKOUT: ${{ github.workspace }}
+          WHEEL_DIR: ${{ github.workspace }}/dist
+        run: |
+          uv venv wheel-smoke
+          uv pip install --python wheel-smoke/bin/python "$WHEEL_DIR"/*.whl
+          wheel-smoke/bin/python - <<'PY'
+          import asyncio
+          import os
+          import pathlib
+          import tempfile
+
+          import aiowapy
+          from aiowapy import Client
+          from aiowapy.qr.encoder import encode
+          from aiowapy.qr.render import render_png
+          from aiowapy.store import SessionStore
+
+          package = pathlib.Path(aiowapy.__file__).resolve()
+          checkout = pathlib.Path(os.environ["CHECKOUT"]).resolve()
+          assert checkout not in package.parents, f"imported from the checkout: {package}"
+          assert (package.parent / "store" / "migrations" / "0001_init.sql").is_file()
+          assert Client is not None
+
+          png = render_png(encode("wheel smoke"), scale=2)
+          assert png.startswith(b"\x89PNG\r\n\x1a\n")
+
+          async def check_store() -> None:
+              root = pathlib.Path(tempfile.mkdtemp(prefix="aiowapy-wheel-smoke-"))
+              store = SessionStore(root / "smoke.session")
+              await store.open()
+              try:
+                  await store.set_meta("wheel-smoke", "ok")
+                  assert await store.get_meta("wheel-smoke") == "ok"
+              finally:
+                  await store.close()
+
+          asyncio.run(check_store())
+          print("wheel smoke ok:", package)
+          PY
