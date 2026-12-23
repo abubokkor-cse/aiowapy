@@ -219,17 +219,26 @@ def test_state_and_group_validation_guards() -> None:
     with pytest.raises(TypeError, match="cannot be instantiated"):
         Registration()
 
-    with pytest.raises(TypeError, match="StatesGroup subclass"):
+    # Python 3.11 wraps __set_name__ exceptions in RuntimeError; 3.12+ raises directly.
+    with pytest.raises((TypeError, RuntimeError)) as non_group_exc:
 
         class NotAGroup:
             bad = State()
 
+    root_non_group = non_group_exc.value.__cause__ or non_group_exc.value
+    assert isinstance(root_non_group, TypeError)
+    assert "StatesGroup subclass" in str(root_non_group)
+
     reused = State()
-    with pytest.raises(ValueError, match="already bound"):
+    with pytest.raises((ValueError, RuntimeError)) as dup_exc:
 
         class DuplicateState(StatesGroup):
             first = reused
             second = reused
+
+    root_dup = dup_exc.value.__cause__ or dup_exc.value
+    assert isinstance(root_dup, ValueError)
+    assert "already bound" in str(root_dup)
 
     unbound = State()
     assert unbound.id is None
